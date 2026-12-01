@@ -201,6 +201,9 @@ frequencies = {
 
 r_freqs = {v[0]: k for k, v in frequencies.items()}
 
+# an OHLC chart's daily bars can also tick each week, on the weekend session boundaries
+bar_frequencies = frequencies | {"D": [DateLike.DAYS, DateLike.WEEKS, DateLike.MONTHS, DateLike.YEARS]}
+
 intervals = {
     DateLike.YEARS: [1, 2, 3, 4, 5, 10, 20, 40, 50, 100, 200, 400, 500, 1000],
     DateLike.QUARTERS: [1, 2],
@@ -610,7 +613,8 @@ def bar_tick_positions(bars: PeriodIndex, date_like: DateLike, interval: int) ->
         case DateLike.DAYS:
             keys: list[object] = list(starts.normalize())
         case DateLike.WEEKS:
-            keys = list(range(len(bars)))  # weekly bars: each bar is its own week
+            iso = starts.isocalendar()  # weekly bars: each bar is its own week
+            keys = list(zip(iso["year"], iso["week"], strict=True))
         case DateLike.MONTHS:
             keys = list(zip(starts.year, starts.month, strict=True))
         case DateLike.QUARTERS:
@@ -657,13 +661,14 @@ def make_bar_ilabels(
     interval (a week of hourly bars gets day ticks, one day of minute bars hour ticks); failing
     that, the finest unit and interval giving no more than max_ticks. Ticks of the bars' own
     unit (and minute or hour ticks) sit on their bar; coarser ticks sit on the edge before
-    the first bar of their day, month or year, where a session-boundary line usually falls.
+    the first bar of their day, week, month or year, where a session-boundary line usually
+    falls. Daily bars can take week ticks, which land on the weekend boundaries.
     A tick crowding the next one (a session's last hour against the next session's first) is
     dropped, keeping the later.
     """
     if bars.empty:
         return [], []
-    units = frequencies.get(base_freq(bars), frequencies["D"])
+    units = bar_frequencies.get(base_freq(bars), bar_frequencies["D"])
     candidates = [(unit, interval) for unit in units for interval in intervals[unit]]
     counts = {candidate: len(bar_tick_positions(bars, *candidate)) for candidate in candidates}
     fitting = [candidate for candidate in candidates if counts[candidate] <= max_ticks]

@@ -1,4 +1,16 @@
-Version 0.3.7 - unreleased
+Version 0.3.8 - released 01-Dec-2026 (Canberra Australia)
+
+* minor changes
+    - ohlc_plot() and share_bars(): a chart with more than max_boundaries session boundaries
+      (default 50, e.g. three months of hourly bars) has x-gridlines at its ticks, as other
+      plots do; it had no vertical lines. boundaries=False still gives none.
+    - ohlc_plot(): daily bars can take week ticks, on the weekend session boundaries (three
+      months of daily bars ticks every second week); the ticks fell every few trading days,
+      off the boundary lines.
+    - ohlc_plot() and share_bars(): a chart with no session boundaries (a single session) keeps
+      its x-gridlines; it had no vertical lines at all.
+
+Version 0.3.7
 
 * minor changes
     - axis tick labels default to "small" (9.2 points; were 11), and axis titles (xlabel and
@@ -7,7 +19,7 @@ Version 0.3.7 - unreleased
     - bar and line annotations default to "x-small" (7.6 points; were 9.2), including those on
       the charts built from them (growth, seastrend, postcovid and revision plots).
 
-Version 0.3.6 - unreleased
+Version 0.3.6
 
 * minor changes
     - added ohlc_plot() and ohlc_plot_finalise(): red/green candles from Open, High, Low and

@@ -6,15 +6,17 @@ Covers:
   weekends for hourly bars, a mid-session data gap for minute bars, weekends for daily bars;
   none on a chart with more than max_boundaries of them (two years of daily bars)
 - tick labels from the bars: day ticks on the session edges for a week of hourly bars, hour
-  ticks for a single day of minute bars, month ticks for half a year of daily bars; a
-  session's last tick never crowds the next session's first
+  ticks for a single day of minute bars, month ticks for half a year of daily bars, week
+  ticks on the weekend boundaries for three months of daily bars; a session's last tick
+  never crowds the next session's first
 - a moving average of the closes and volume bars land on their bars; data with periods that
   are not bars, another frequency, no PeriodIndex, a plot that cannot place its data on bars,
   and a second chart are refused
 - share_bars() makes a panel on the same bars and boundaries, with dates on the bottom only
 - a Period axvline lands on its bar; one that is not a bar is refused
 - a candle that closes at the low of the chart keeps the y-margin below it
-- no x-gridlines, so every vertical line is a session boundary; the y-gridlines stay
+- no x-gridlines, so every vertical line is a session boundary; the y-gridlines stay; a
+  single unbroken session, with no boundaries, keeps its x-gridlines
 
 Run with: uv run python test/test_ohlc_plot.py
 """
@@ -130,6 +132,22 @@ def test_daily_weekends_and_month_ticks() -> None:
     assert labels[:3] == ["Jun", "Jul", "Aug"], f"month ticks expected: {labels}"
     plt.close("all")
     print("PASS: daily bars: weekend boundaries and month ticks")
+
+
+def test_daily_week_ticks_on_boundaries() -> None:
+    """Three months of weekday bars, less two holidays: week ticks, each on a session boundary."""
+    days = pd.bdate_range("2026-09-01", "2026-12-01").drop(pd.to_datetime(["2026-10-05", "2026-11-11"]))
+    data = candles(pd.PeriodIndex(days, freq="D"))
+    ax = mg.ohlc_plot(data)
+    mg.finalise_plot(ax, title="ohlc daily weeks", dont_save=True, dont_close=True)
+    ticks = [float(t) for t in ax.get_xticks()]
+    lines = boundaries(ax)
+    assert len(ticks) >= 4, f"too few ticks: {ticks}"
+    assert ticks[0] == -0.5, f"first tick not on the chart's left edge: {ticks}"
+    off = [t for t in ticks[1:] if t not in lines]
+    assert not off, f"ticks off the session boundaries: {off}"
+    plt.close("all")
+    print("PASS: daily bars: week ticks on the session boundaries")
 
 
 def test_no_boundaries_on_long_daily() -> None:
@@ -282,6 +300,16 @@ def test_no_x_gridlines() -> None:
     print("PASS: no x-gridlines, y-gridlines kept")
 
 
+def test_single_session_keeps_x_gridlines() -> None:
+    """One unbroken session of 2-minute bars: no boundaries, so the x-gridlines stay at the ticks."""
+    ax = mg.ohlc_plot(candles(pd.period_range("2026-12-01 10:00", "2026-12-01 16:00", freq="2min")))
+    mg.finalise_plot(ax, title="x", dont_save=True, dont_close=True)
+    assert boundaries(ax) == [], f"boundaries on an unbroken session: {boundaries(ax)}"
+    assert any(line.get_visible() for line in ax.xaxis.get_gridlines()), "no x-gridlines on a single session"
+    plt.close("all")
+    print("PASS: single session keeps its x-gridlines")
+
+
 def test_missing_column() -> None:
     """A frame without a Close column is refused."""
     try:
@@ -299,6 +327,7 @@ if __name__ == "__main__":
     test_minute_gap_and_hour_ticks()
     test_no_crowded_ticks_across_sessions()
     test_daily_weekends_and_month_ticks()
+    test_daily_week_ticks_on_boundaries()
     test_no_boundaries_on_long_daily()
     test_moving_average_overlay()
     test_refusals()
@@ -307,5 +336,6 @@ if __name__ == "__main__":
     test_period_axvline_on_its_bar()
     test_margin_below_a_low_close()
     test_no_x_gridlines()
+    test_single_session_keeps_x_gridlines()
     test_missing_column()
     print("All ohlc_plot tests passed!")
