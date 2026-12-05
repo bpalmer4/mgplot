@@ -8,15 +8,16 @@ Covers:
 - tick labels from the bars: day ticks on the session edges for a week of hourly bars, hour
   ticks for a single day of minute bars, month ticks for half a year of daily bars, week
   ticks on the weekend boundaries for three months of daily bars; a session's last tick
-  never crowds the next session's first
+  never crowds the next session's first; the first month ticked when the chart starts on
+  its first trading day, and not when it starts mid-month
 - a moving average of the closes and volume bars land on their bars; data with periods that
   are not bars, another frequency, no PeriodIndex, a plot that cannot place its data on bars,
   and a second chart are refused
 - share_bars() makes a panel on the same bars and boundaries, with dates on the bottom only
 - a Period axvline lands on its bar; one that is not a bar is refused
 - a candle that closes at the low of the chart keeps the y-margin below it
-- no x-gridlines, so every vertical line is a session boundary; the y-gridlines stay; a
-  single unbroken session, with no boundaries, keeps its x-gridlines
+- x-gridlines at the ticks, with the session boundaries drawn over them, and the y-gridlines;
+  a single unbroken session keeps its x-gridlines; boundaries=False draws no vertical lines
 
 Run with: uv run python test/test_ohlc_plot.py
 """
@@ -132,6 +133,21 @@ def test_daily_weekends_and_month_ticks() -> None:
     assert labels[:3] == ["Jun", "Jul", "Aug"], f"month ticks expected: {labels}"
     plt.close("all")
     print("PASS: daily bars: weekend boundaries and month ticks")
+
+
+def test_first_month_tick_at_start() -> None:
+    """A chart from a month's first trading day ticks that month at its left edge; one from mid-month not."""
+    for first_day, first_label, first_tick in (("2026-08-03", "Aug", -0.5), ("2026-08-17", "Sep", None)):
+        data = candles(pd.PeriodIndex(pd.bdate_range(first_day, "2026-12-04"), freq="D"))
+        ax = mg.ohlc_plot(data)
+        mg.finalise_plot(ax, title="ohlc first month", dont_save=True, dont_close=True)
+        labels = [t.get_text().split("\n")[0] for t in ax.get_xticklabels()]
+        ticks = [float(t) for t in ax.get_xticks()]
+        assert labels[0] == first_label, f"from {first_day}: first tick {labels[0]}, expected {first_label}"
+        if first_tick is not None:
+            assert ticks[0] == first_tick, f"from {first_day}: first tick at {ticks[0]}, not the left edge"
+        plt.close("all")
+    print("PASS: first month ticked only when the chart opens it")
 
 
 def test_daily_week_ticks_on_boundaries() -> None:
@@ -289,15 +305,22 @@ def test_margin_below_a_low_close() -> None:
     print("PASS: margin below a low close")
 
 
-def test_no_x_gridlines() -> None:
-    """After finalise, an OHLC chart has no visible x-gridlines but keeps its y-gridlines."""
+def test_x_gridlines_with_boundaries() -> None:
+    """After finalise, a chart with boundaries keeps x- and y-gridlines; boundaries=False has no x-grid."""
     ax = mg.ohlc_plot(hourly_week())
     mg.finalise_plot(ax, title="x", dont_save=True, dont_close=True)
+    assert boundaries(ax), "no boundaries: the chart does not test gridlines beside them"
     assert ax.get_xticks().size, "no x ticks to carry gridlines"
-    assert not any(line.get_visible() for line in ax.xaxis.get_gridlines()), "x-gridlines drawn"
+    assert any(line.get_visible() for line in ax.xaxis.get_gridlines()), "x-gridlines lost beside boundaries"
     assert any(line.get_visible() for line in ax.yaxis.get_gridlines()), "y-gridlines lost"
     plt.close("all")
-    print("PASS: no x-gridlines, y-gridlines kept")
+
+    ax = mg.ohlc_plot(hourly_week(), boundaries=False)
+    mg.finalise_plot(ax, title="x", dont_save=True, dont_close=True)
+    assert boundaries(ax) == [], f"boundaries drawn with boundaries=False: {boundaries(ax)}"
+    assert not any(line.get_visible() for line in ax.xaxis.get_gridlines()), "x-grid with boundaries=False"
+    plt.close("all")
+    print("PASS: x-gridlines beside boundaries; none with boundaries=False")
 
 
 def test_single_session_keeps_x_gridlines() -> None:
@@ -327,6 +350,7 @@ if __name__ == "__main__":
     test_minute_gap_and_hour_ticks()
     test_no_crowded_ticks_across_sessions()
     test_daily_weekends_and_month_ticks()
+    test_first_month_tick_at_start()
     test_daily_week_ticks_on_boundaries()
     test_no_boundaries_on_long_daily()
     test_moving_average_overlay()
@@ -335,7 +359,7 @@ if __name__ == "__main__":
     test_share_bars_panel()
     test_period_axvline_on_its_bar()
     test_margin_below_a_low_close()
-    test_no_x_gridlines()
+    test_x_gridlines_with_boundaries()
     test_single_session_keeps_x_gridlines()
     test_missing_column()
     print("All ohlc_plot tests passed!")

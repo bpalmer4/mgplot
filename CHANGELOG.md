@@ -1,3 +1,14 @@
+Version 0.3.9 - released 05-Dec-2026 (Canberra Australia)
+
+* minor changes
+    - ohlc_plot() and share_bars(): x-gridlines at the ticks on every chart, with the session
+      boundaries drawn over them; a chart with 1 to max_boundaries boundaries had no
+      x-gridlines, so one gap in the data (a missing day of a 24/7 market) removed them all.
+      boundaries=False still gives no vertical lines.
+    - ohlc_plot(): a chart that starts within three days of a month's (quarter's, year's) first
+      day ticks that month at its left edge; the first month was never ticked, as the chart
+      might start part-way through it. The choice between month and week ticks is unchanged.
+
 Version 0.3.8 - released 01-Dec-2026 (Canberra Australia)
 
 * minor changes

@@ -594,14 +594,24 @@ MIN_BAR_TICKS: Final[int] = 4  # fewer ticks than this on an OHLC chart, and a f
 MIN_SPACED_TICKS: Final[int] = 2  # an OHLC chart with more ticks than this is checked for crowding
 CROWDED_SHARE: Final[float] = 0.5  # a tick nearer its successor than this share of the usual spacing goes
 BAR_EDGE: Final[float] = 0.5  # half a bar slot: a tick between two bars sits this far left of the later
+FIRST_BAR_GRACE_DAYS: Final[int] = 3  # a first bar this near its month's start opens it (weekend, holiday)
 
 
-def bar_tick_positions(bars: PeriodIndex, date_like: DateLike, interval: int) -> list[int]:
+def bar_tick_positions(
+    bars: PeriodIndex,
+    date_like: DateLike,
+    interval: int,
+    *,
+    opening: bool = True,
+) -> list[int]:
     """Select the bars to tick on an OHLC chart, for one tick unit and interval.
 
     Minute and hour ticks fall on bars at round times of day. Coarser ticks fall on the first
-    bar of each interval-th day, week, month, quarter or year; the first bar's own month,
-    quarter or year is skipped there, as the chart may start part-way through it.
+    bar of each interval-th day, week, month, quarter or year. The first bar's own month,
+    quarter or year is ticked only when that bar falls within FIRST_BAR_GRACE_DAYS of its
+    first day (a chart from the first trading day of August), and opening is True; a chart that
+    starts part-way through it gets no tick there. opening=False leaves that tick out, so that
+    counting ticks to choose a unit is not changed by it.
     """
     starts = bars.start_time
     match date_like:
@@ -628,7 +638,11 @@ def bar_tick_positions(bars: PeriodIndex, date_like: DateLike, interval: int) ->
         date_like,
         starts.year,
     )
-    return [i for i in firsts if i > 0 and numbers[i] % interval == 0]
+    period_freq = {DateLike.MONTHS: "M", DateLike.QUARTERS: "Q"}.get(date_like, "Y")
+    first_day = starts[0].normalize()
+    days_in = (first_day - first_day.to_period(period_freq).start_time).days  # first bar's day in its period
+    opens_period = opening and days_in <= FIRST_BAR_GRACE_DAYS
+    return [i for i in firsts if (i > 0 or opens_period) and numbers[i] % interval == 0]
 
 
 def bar_tick_labels(bars: PeriodIndex, positions: list[int], date_like: DateLike) -> list[str]:
@@ -670,7 +684,8 @@ def make_bar_ilabels(
         return [], []
     units = bar_frequencies.get(base_freq(bars), bar_frequencies["D"])
     candidates = [(unit, interval) for unit in units for interval in intervals[unit]]
-    counts = {candidate: len(bar_tick_positions(bars, *candidate)) for candidate in candidates}
+    # the unit is chosen without the first bar's own month (or quarter, year); see bar_tick_positions()
+    counts = {candidate: len(bar_tick_positions(bars, *candidate, opening=False)) for candidate in candidates}
     fitting = [candidate for candidate in candidates if counts[candidate] <= max_ticks]
     enough = [candidate for candidate in fitting if counts[candidate] >= MIN_BAR_TICKS]
     if enough:

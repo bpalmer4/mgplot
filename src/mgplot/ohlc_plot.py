@@ -3,10 +3,9 @@
 Each bar takes one slot on the x-axis (bar i at x = i), so only traded time is shown. A light
 grey line marks each session boundary: wherever the time from one bar to the next is longer
 than a bar (overnight and weekends for intraday bars, weekends and holidays for daily bars,
-and gaps in the data), and there are no x-gridlines. A chart with no boundaries (a single
-session) or more than max_boundaries of them (default 50: months of hourly bars, years of
-daily bars) has x-gridlines at its ticks instead, as other plots do. boundaries=False gives
-neither.
+and gaps in the data), drawn over the x-gridlines, which sit at the ticks as on other plots.
+A chart with more than max_boundaries of them (default 50: months of hourly bars, years of
+daily bars) has the x-gridlines alone. boundaries=False gives neither.
 
 A series built on the chart's own bars (a moving average of the closes, say) can be layered
 on with line_plot(), bar_plot() or fill_between_plot() and ax=; they place each point on its
@@ -38,7 +37,7 @@ DEFAULT_BOUNDARY_COLOR: Final[str] = "lightgrey"
 DEFAULT_BOUNDARY_WIDTH: Final[float] = 0.75  # points
 BOUNDARY_OFFSET: Final[float] = 0.5  # a boundary line sits midway between two bars
 BOUNDARY_ZORDER: Final[float] = 1.0  # above the y-grid, below the candles
-DEFAULT_MAX_BOUNDARIES: Final[int] = 50  # more boundaries than this, and x-gridlines stand in
+DEFAULT_MAX_BOUNDARIES: Final[int] = 50  # more boundaries than this, and only the x-gridlines are drawn
 CANDLE_ZORDER: Final[float] = 2.0
 
 
@@ -65,29 +64,29 @@ class OhlcKwargs(BoundaryKwargs):
 
 
 def _prepare_bar_axes(axes: Axes, bars: PeriodIndex, kwargs_d: Mapping[str, Any]) -> None:
-    """Record the bars on the axes, and draw its session boundaries in place of its x-gridlines.
+    """Record the bars on the axes, and draw its session boundaries over its x-gridlines.
 
-    A boundary falls where the next bar starts later than this bar ends. On a long chart (months
-    of hourly bars, a line every night) they would hide the candles, so above max_boundaries
-    none are drawn and the x-gridlines, which follow the ticks, stay. A chart with no
-    boundaries (a single session) keeps its x-gridlines too.
+    A boundary falls where the next bar starts later than this bar ends. The x-gridlines
+    follow the ticks, as on other plots. On a long chart (months of hourly bars, a line every
+    night) the boundaries would hide the candles, so above max_boundaries none are drawn.
+    boundaries=False gives no vertical lines at all: no boundaries and no x-gridlines.
     """
     register_bar_axes(axes, bars)
+    if not kwargs_d.get("boundaries", True):
+        axes.grid(visible=False, axis="x")
+        return
     starts = bars.start_time
     follows = (bars + 1).start_time  # when the next bar would start with no gap
     gaps = [i for i in range(1, len(bars)) if starts[i] > follows[i - 1]]
-    wanted = kwargs_d.get("boundaries", True)
-    if wanted and not 0 < len(gaps) <= kwargs_d.get("max_boundaries", DEFAULT_MAX_BOUNDARIES):
+    if len(gaps) > kwargs_d.get("max_boundaries", DEFAULT_MAX_BOUNDARIES):
         return
-    axes.grid(visible=False, axis="x")  # the only vertical lines are the session boundaries
-    if wanted:
-        for i in gaps:
-            axes.axvline(
-                i - BOUNDARY_OFFSET,
-                color=kwargs_d.get("boundary_color", DEFAULT_BOUNDARY_COLOR),
-                linewidth=kwargs_d.get("boundary_width", DEFAULT_BOUNDARY_WIDTH),
-                zorder=BOUNDARY_ZORDER,
-            )
+    for i in gaps:
+        axes.axvline(
+            i - BOUNDARY_OFFSET,
+            color=kwargs_d.get("boundary_color", DEFAULT_BOUNDARY_COLOR),
+            linewidth=kwargs_d.get("boundary_width", DEFAULT_BOUNDARY_WIDTH),
+            zorder=BOUNDARY_ZORDER,
+        )
 
 
 def share_bars(axes: Axes, ohlc_axes: Axes, **kwargs: Unpack[BoundaryKwargs]) -> Axes:
@@ -95,7 +94,7 @@ def share_bars(axes: Axes, ohlc_axes: Axes, **kwargs: Unpack[BoundaryKwargs]) ->
 
     The panel gets the chart's bars (so line_plot(), bar_plot() and fill_between_plot() with
     ax= place each point on its bar, and refuse data that is not on the bars) and the same
-    session boundaries, or x-gridlines in their place. Create the two axes with a shared x-axis
+    session boundaries and x-gridlines. Create the two axes with a shared x-axis
     (for example plt.subplots(2, 1, sharex=True)) so the panels scroll and label together.
 
     Args:
